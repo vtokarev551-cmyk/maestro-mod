@@ -54,9 +54,6 @@ jobs:
 
       - name: Build debug APK
         working-directory: upstream
-        env:
-          ANDROID_HOME: \${{ env.ANDROID_HOME }}
-          ANDROID_SDK_ROOT: \${{ env.ANDROID_HOME }}
         run: |
           chmod +x ./gradlew
           ./gradlew :TMessagesProj_App:assembleAfatDebug --no-daemon --stacktrace
@@ -64,7 +61,7 @@ jobs:
       - name: Prepare corresponding patched source archive
         if: success()
         run: |
-          tar --exclude='.git' --exclude='**/build' -czf MAESTRO-MOD-source.tar.gz upstream
+          tar --exclude='.git' --exclude='*/build' --exclude='*/build/*' -czf MAESTRO-MOD-source.tar.gz upstream
           cp upstream/TMessagesProj_App/build/outputs/apk/afat/debug/*.apk MAESTRO-MOD-debug.apk
 
       - name: Upload APK and source
