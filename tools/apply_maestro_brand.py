@@ -167,7 +167,6 @@ public class MaestroModSettingsActivity extends BaseFragment {
     }
 }
 '''
-activity.write_text_text = None
 activity.parent.mkdir(parents=True, exist_ok=True)
 activity.write_text(java, encoding="utf-8")
 print("Applied MAESTRO MOD settings hub.")
