@@ -63,44 +63,81 @@ if 'new MaestroModSettingsActivity()' not in source:
     source = source.replace(click_anchor, click_insert, 1)
 settings.write_text(source, encoding="utf-8")
 
-# A compact hub that routes to Telegram's existing, real implementations.
+# Local-only visual decorations. These are stored on this device and never sent to Telegram.
+profile = base / "java/org/telegram/ui/ProfileActivity.java"
+if not profile.is_file():
+    raise SystemExit(f"Required Telegram profile source file not found: {profile}")
+profile_source = profile.read_text(encoding="utf-8")
+profile_anchor = "        avatarContainer.addView(avatarImage, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));"
+profile_patch = profile_anchor + r'''
+        // MAESTRO MOD: local-only profile decoration, visible only in this app on this device.
+        if (userId == UserConfig.getInstance(currentAccount).getClientUserId()) {
+            android.content.SharedPreferences maestroPrefs = ApplicationLoader.applicationContext.getSharedPreferences("maestro_mod_visuals", android.content.Context.MODE_PRIVATE);
+            boolean maestroEnabled = maestroPrefs.getBoolean("enabled", true);
+            boolean maestroShowStar = maestroPrefs.getBoolean("show_star", true);
+            boolean maestroShowGift = maestroPrefs.getBoolean("show_gift", true);
+            boolean maestroShowFrame = maestroPrefs.getBoolean("show_frame", true);
+            boolean maestroAnimate = maestroPrefs.getBoolean("animate", true);
+            String maestroGift = maestroPrefs.getString("gift", "🎁");
+            if (maestroEnabled && (maestroShowStar || maestroShowGift || maestroShowFrame)) {
+                android.widget.TextView maestroBadge = new android.widget.TextView(context);
+                String maestroMark = (maestroShowStar ? "★ " : "") + (maestroShowGift ? maestroGift : "");
+                if (maestroMark.length() == 0 && maestroShowFrame) maestroMark = "✦";
+                maestroBadge.setText(maestroMark);
+                maestroBadge.setTextSize(17);
+                maestroBadge.setGravity(android.view.Gravity.CENTER);
+                maestroBadge.setTextColor(android.graphics.Color.WHITE);
+                maestroBadge.setPadding(dp(7), dp(3), dp(7), dp(3));
+                maestroBadge.setBackground(Theme.createRoundRectDrawable(dp(18), 0xFF7137D8));
+                avatarContainer.addView(maestroBadge, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 28, android.view.Gravity.BOTTOM | android.view.Gravity.RIGHT, 0, 0, -5, -5));
+                if (maestroAnimate) {
+                    maestroBadge.setScaleX(0.92f);
+                    maestroBadge.setScaleY(0.92f);
+                    maestroBadge.animate().scaleX(1.08f).scaleY(1.08f).setDuration(850).withEndAction(() ->
+                        maestroBadge.animate().scaleX(0.92f).scaleY(0.92f).setDuration(850).start()
+                    ).start();
+                }
+            }
+        }'''
+if "MAESTRO MOD: local-only profile decoration" not in profile_source:
+    if profile_anchor not in profile_source:
+        raise SystemExit("Could not locate profile avatar insertion point; refusing unsafe patch.")
+    profile_source = profile_source.replace(profile_anchor, profile_patch, 1)
+    profile.write_text(profile_source, encoding="utf-8")
+
 java = r'''package org.telegram.ui;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Switch;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.BirthdayController;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Gifts.GiftRecipientSheet;
-import org.telegram.ui.Stars.StarsIntroActivity;
 
 public class MaestroModSettingsActivity extends BaseFragment {
+    private SharedPreferences prefs;
 
     @Override
-    protected boolean useSimpleActionBar() {
-        return true;
-    }
+    protected boolean useSimpleActionBar() { return true; }
 
     @Override
     public View createView(Context context) {
         setHasOwnBackground(true);
+        prefs = ApplicationLoader.applicationContext.getSharedPreferences("maestro_mod_visuals", Context.MODE_PRIVATE);
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         simpleActionBar.setTitle(LocaleController.getString(R.string.MaestroModTitle));
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
-            @Override
-            public void onItemClick(int id) {
-                if (id == -1) finishFragment();
-            }
+            @Override public void onItemClick(int id) { if (id == -1) finishFragment(); }
         });
 
         LinearLayout root = new LinearLayout(context);
@@ -108,65 +145,73 @@ public class MaestroModSettingsActivity extends BaseFragment {
         root.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(18), AndroidUtilities.dp(16), AndroidUtilities.dp(24));
         root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
 
-        TextView intro = new TextView(context);
-        intro.setText(LocaleController.getString(R.string.MaestroModSubtitle));
-        intro.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-        intro.setTextSize(20);
-        intro.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        intro.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(16));
-        root.addView(intro, new LinearLayout.LayoutParams(-1, -2));
+        TextView heading = new TextView(context);
+        heading.setText("ТВОЙ ЛОКАЛЬНЫЙ СТИЛЬ");
+        heading.setTextColor(0xFF9B6BFF);
+        heading.setTextSize(18);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(14));
+        root.addView(heading, new LinearLayout.LayoutParams(-1, -2));
 
-        addRow(root, context, R.string.MaestroModStars, R.string.MaestroModStarsInfo, v ->
-            presentFragment(new StarsIntroActivity()));
-        addRow(root, context, R.string.MaestroModGifts, R.string.MaestroModGiftsInfo, v ->
-            GiftRecipientSheet.open(BirthdayController.getInstance(UserConfig.selectedAccount).getState()));
-        addRow(root, context, R.string.MaestroModProfile, R.string.MaestroModProfileInfo, v ->
-            presentFragment(new UserInfoActivity()));
-        addRow(root, context, R.string.MaestroModTheme, R.string.MaestroModThemeInfo, v ->
-            presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC)));
+        addSwitch(root, context, "Включить оформление MAESTRO", "enabled", true);
+        addSwitch(root, context, "Визуальная звезда", "show_star", true);
+        addSwitch(root, context, "Визуальный подарок", "show_gift", true);
+        addSwitch(root, context, "Рамка профиля", "show_frame", true);
+        addSwitch(root, context, "Мягкая анимация украшений", "animate", true);
 
-        TextView notice = new TextView(context);
-        notice.setText(LocaleController.getString(R.string.MaestroModNotice));
-        notice.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
-        notice.setTextSize(13);
-        notice.setGravity(Gravity.START);
-        notice.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
-        root.addView(notice, new LinearLayout.LayoutParams(-1, -2));
+        addButton(root, context, "🎁  Подарок: классический", "🎁");
+        addButton(root, context, "💎  Подарок: кристалл", "💎");
+        addButton(root, context, "🌟  Подарок: сияние", "🌟");
+        addButton(root, context, "🪄  Подарок: магия", "🪄");
+
+        TextView note = new TextView(context);
+        note.setText("Украшения отображаются только в MAESTRO MOD на этом устройстве. Они не отправляют подарки, не списывают Stars и не меняют твой профиль на серверах Telegram. Настоящие подарки и Stars остаются в официальных разделах Telegram.");
+        note.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
+        note.setTextSize(13);
+        note.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(16), AndroidUtilities.dp(8), AndroidUtilities.dp(8));
+        root.addView(note, new LinearLayout.LayoutParams(-1, -2));
 
         fragmentView = root;
         return fragmentView;
     }
 
-    private void addRow(LinearLayout root, Context context, int titleId, int subtitleId, View.OnClickListener listener) {
-        LinearLayout card = new LinearLayout(context);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(14), Theme.getColor(Theme.key_windowBackgroundWhite)));
-        card.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
-        card.setOnClickListener(listener);
-
+    private void addSwitch(LinearLayout root, Context context, String label, String key, boolean fallback) {
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(10));
+        row.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), Theme.getColor(Theme.key_windowBackgroundWhite)));
         TextView title = new TextView(context);
-        title.setText(LocaleController.getString(titleId));
+        title.setText(label);
         title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-        title.setTextSize(16);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        card.addView(title, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView subtitle = new TextView(context);
-        subtitle.setText(LocaleController.getString(subtitleId));
-        subtitle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
-        subtitle.setTextSize(13);
-        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
-        subtitleParams.topMargin = AndroidUtilities.dp(5);
-        card.addView(subtitle, subtitleParams);
-
+        title.setTextSize(15);
+        row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        Switch toggle = new Switch(context);
+        toggle.setChecked(prefs.getBoolean(key, fallback));
+        toggle.setOnCheckedChangeListener((button, checked) -> prefs.edit().putBoolean(key, checked).apply());
+        row.addView(toggle, new LinearLayout.LayoutParams(-2, -2));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = AndroidUtilities.dp(10);
-        root.addView(card, params);
+        params.bottomMargin = AndroidUtilities.dp(8);
+        root.addView(row, params);
+    }
+
+    private void addButton(LinearLayout root, Context context, String label, String value) {
+        TextView button = new TextView(context);
+        button.setText(label);
+        button.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        button.setTextSize(15);
+        button.setGravity(Gravity.CENTER_VERTICAL);
+        button.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(13), AndroidUtilities.dp(14), AndroidUtilities.dp(13));
+        button.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(12), Theme.getColor(Theme.key_windowBackgroundWhite)));
+        button.setOnClickListener(v -> {
+            prefs.edit().putString("gift", value).apply();
+            android.widget.Toast.makeText(context, "Украшение выбрано. Открой свой профиль заново.", android.widget.Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = AndroidUtilities.dp(7);
+        root.addView(button, params);
     }
 }
 '''
-activity.parent.mkdir(parents=True, exist_ok=True)
 activity.write_text(java, encoding="utf-8")
-print("Applied MAESTRO MOD settings hub.")
+print("Applied MAESTRO MOD local-only profile decorations.")
