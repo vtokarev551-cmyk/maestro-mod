@@ -68,19 +68,17 @@ jobs:
           chmod +x ./gradlew
           ./gradlew :TMessagesProj_App:assembleAfatDebug --no-daemon --stacktrace
 
-      - name: Prepare corresponding patched source archive
+      - name: Prepare APK for download
         if: success()
         run: |
-          tar --exclude='.git' --exclude='*/build' --exclude='*/build/*' -czf MAESTRO-MOD-source.tar.gz upstream
           cp upstream/TMessagesProj_App/build/outputs/apk/afat/debug/*.apk MAESTRO-MOD-debug.apk
+          ls -lh MAESTRO-MOD-debug.apk
 
-      - name: Upload APK and source
+      - name: Upload APK only
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: MAESTRO-MOD-Android
-          path: |
-            MAESTRO-MOD-debug.apk
-            MAESTRO-MOD-source.tar.gz
+          name: MAESTRO-MOD-APK
+          path: MAESTRO-MOD-debug.apk
           if-no-files-found: error
           retention-days: 14
