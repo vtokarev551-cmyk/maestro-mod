@@ -1,0 +1,79 @@
+name: MAESTRO MOD Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tools/**"
+      - ".github/workflows/android-apk.yml"
+      - "README.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maestro-mod-android
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout MAESTRO MOD customization
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK and native toolchain
+        uses: android-actions/setup-android@v3
+
+      - name: Install required Android packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Check out official Telegram Android source and submodules
+        run: |
+          git clone --depth=1 --recurse-submodules --shallow-submodules \
+            https://github.com/TelegramMessenger/Telegram-Android.git upstream
+          git -C upstream rev-parse HEAD | tee upstream-commit.txt
+
+      - name: Apply MAESTRO MOD branding
+        run: python3 tools/apply_maestro_brand.py upstream
+
+      - name: Build debug APK
+        working-directory: upstream
+        env:
+          ANDROID_HOME: \${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: \${{ env.ANDROID_HOME }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :TMessagesProj_App:assembleAfatDebug --no-daemon --stacktrace
+
+      - name: Prepare corresponding patched source archive
+        if: success()
+        run: |
+          tar --exclude='.git' --exclude='**/build' -czf MAESTRO-MOD-source.tar.gz upstream
+          cp upstream/TMessagesProj_App/build/outputs/apk/afat/debug/*.apk MAESTRO-MOD-debug.apk
+
+      - name: Upload APK and source
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAESTRO-MOD-Android
+          path: |
+            MAESTRO-MOD-debug.apk
+            MAESTRO-MOD-source.tar.gz
+          if-no-files-found: error
+          retention-days: 14
