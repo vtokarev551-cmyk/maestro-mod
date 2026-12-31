@@ -30,9 +30,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK and native toolchain
-        uses: android-actions/setup-android@v3
-
       - name: Install required Android packages
         run: |
           yes | sdkmanager --licenses >/dev/null
