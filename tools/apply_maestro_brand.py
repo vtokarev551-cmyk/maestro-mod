@@ -32,7 +32,7 @@ new_strings = {
     "MaestroModStars": "Telegram Stars",
     "MaestroModStarsInfo": "Open the official Stars page. Balance and purchases are handled by Telegram.",
     "MaestroModGifts": "Telegram Gifts",
-    "MaestroModGiftsInfo": "Open Telegram's real gift picker and send gifts through your account.",
+    "MaestroModGiftsInfo": "Open the official Telegram gift picker to send real gifts.",
     "MaestroModProfile": "Profile settings",
     "MaestroModProfileInfo": "Edit your real Telegram profile and supported profile appearance.",
     "MaestroModTheme": "Chat appearance",
